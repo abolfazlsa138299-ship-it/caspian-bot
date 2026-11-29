@@ -4,13 +4,13 @@ import logging
 import threading
 import urllib.request
 import base64
+import time
 from flask import Flask, Response
 import telebot
 from telebot import types
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZiLzCBC2Y")
 VIP_CHANNEL_LINK = "https://t.me/+kRHTDOtFljQ1NzBk"
-CHANNEL_ID = "@proxy_caspian"
 ADMIN_ID = 9224931872
 DATA_FILE = "data.json"
 SUB_DIRECT_URL = "https://caspian-bot-c0b6.onrender.com/sub"
@@ -37,15 +37,26 @@ def save_data(data):
     except Exception as e:
         logging.error(f"Save error: {e}")
 
-# چیدمان دقیق طبق تصویر ارسالی شما
+# چیدمان دقیق دکمه‌ها طبق عکس ارسالی شما با ساختار استاندارد KeyboardButton
 def get_main_keyboard(is_admin=False):
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    markup.row("🔗 دریافت لینک دعوت اختصاصی")
-    markup.row("🎁 صندوق دریافت جوایز")
-    markup.row("📊 آمار دعوت و جوایز من", "🎙 فایل قدردانی")
-    markup.row("⚡️ عضویت در کانال اصلی کاسپین", "🛠 ارتباط با پشتیبانی")
+    b_link = types.KeyboardButton("🔗 دریافت لینک دعوت اختصاصی")
+    b_claim = types.KeyboardButton("🎁 صندوق دریافت جوایز")
+    b_stats = types.KeyboardButton("📊 آمار دعوت و جوایز من")
+    b_audio = types.KeyboardButton("🎙 فایل قدردانی")
+    b_channel = types.KeyboardButton("⚡️ عضویت در کانال اصلی کاسپین")
+    b_support = types.KeyboardButton("🛠 ارتباط با پشتیبانی")
+    
+    markup.row(b_link)
+    markup.row(b_claim)
+    markup.row(b_stats, b_audio)
+    markup.row(b_channel, b_support)
+    
     if is_admin:
-        markup.row("🏆 آمار و مدیریت ربات", "🧪 تست ساب‌اسکریپشن (مدیریت)")
+        b_admin1 = types.KeyboardButton("🏆 آمار و مدیریت ربات")
+        b_admin2 = types.KeyboardButton("🧪 تست ساب‌اسکریپشن (مدیریت)")
+        markup.row(b_admin1, b_admin2)
+        
     return markup
 
 @bot.message_handler(commands=["start"])
@@ -95,7 +106,6 @@ def handle_start(message):
     is_admin = (user_id == ADMIN_ID)
     bot.send_message(user_id, welcome_text, reply_markup=get_main_keyboard(is_admin))
 
-# ۱. دریافت لینک دعوت اختصاصی
 @bot.message_handler(func=lambda msg: msg.text == "🔗 دریافت لینک دعوت اختصاصی")
 def handle_link(message):
     user_id = message.from_user.id
@@ -113,7 +123,6 @@ def handle_link(message):
     )
     bot.send_message(user_id, text)
 
-# ۲. صندوق دریافت جوایز
 @bot.message_handler(func=lambda msg: msg.text == "🎁 صندوق دریافت جوایز")
 def handle_claim(message):
     user_id = message.from_user.id
@@ -148,7 +157,6 @@ def handle_claim(message):
             f"🌹 <i>با سپاس بی‌کران از حمایت و همراهی همیشگی شما.</i>"
         )
 
-# ۳. آمار دعوت و جوایز من
 @bot.message_handler(func=lambda msg: msg.text == "📊 آمار دعوت و جوایز من")
 def handle_stats(message):
     user_id = message.from_user.id
@@ -165,7 +173,6 @@ def handle_stats(message):
         text += f"▫️ کانال اختصاصی VIP: {5 - invites} دعوت باقی‌مانده ⏳\n▫️ ساب‌اسکریپشن هوشمند: {10 - invites} دعوت باقی‌مانده ⏳"
     bot.send_message(user_id, text)
 
-# ۴. فایل قدردانی (پخش صدا)
 @bot.message_handler(func=lambda msg: msg.text == "🎙 فایل قدردانی")
 def handle_audio(message):
     user_id = message.from_user.id
@@ -173,12 +180,11 @@ def handle_audio(message):
         bot.send_audio(
             user_id,
             AUDIO_URL,
-            caption="🌹 <b>پیام قدردانی مجموعه کاسپین</b> 🌹\n\nصمیمانه از اعتماد، همراهی و حمایت همیشگی شما از مجموعه پروکسی و اینترنت آزاد کاسپین سپاسگزاریم. ⚜️"
+            caption="🌹 <b>پیام قدردانی مجموعه کاسپین</b> 🌹\n\nصمیمانه از اعتماد و همراهی شما سپاسگزاریم. ⚜️"
         )
     except Exception:
         bot.send_message(user_id, f"🌹 <b>پیام صوتی قدردانی مجموعه کاسپین:</b>\n\n🔗 شنیدن آنلاین:\n{AUDIO_URL}")
 
-# ۵. عضویت در کانال اصلی کاسپین
 @bot.message_handler(func=lambda msg: msg.text == "⚡️ عضویت در کانال اصلی کاسپین")
 def handle_channel(message):
     bot.send_message(
@@ -189,19 +195,17 @@ def handle_channel(message):
         "👉 @proxy_caspian"
     )
 
-# ۶. ارتباط با پشتیبانی
 @bot.message_handler(func=lambda msg: msg.text == "🛠 ارتباط با پشتیبانی")
 def handle_support(message):
     text = (
         "🛠 <b>پشتیبانی رسمی مجموعه کاسپین</b>\n\n"
-        "در صورت بروز هرگونه مشکل، سوال فنی یا راهنمایی درباره سرورها، با پشتیبان اختصاصی کاسپین در ارتباط باشید:\n\n"
+        "در صورت بروز هرگونه مشکل یا سوال، با پشتیبان اختصاصی کاسپین در ارتباط باشید:\n\n"
         "👨‍💻 <b>آیدی پشتیبانی تلگرام:</b>\n"
         "👉 @poshtiban_proxy_caspian\n\n"
         "⚡️ <i>پیام شما در سریع‌ترین زمان ممکن پاسخ داده خواهد شد.</i>"
     )
     bot.send_message(message.from_user.id, text)
 
-# ابزارهای مدیریت
 @bot.message_handler(func=lambda msg: msg.from_user.id == ADMIN_ID and msg.text == "🏆 آمار و مدیریت ربات")
 def admin_stats(message):
     data = load_data()
@@ -244,7 +248,6 @@ def check_rewards(user_id, count, data):
             f"لینک ساب‌اسکریپشن هوشمند و دائمی شما:\n<code>{SUB_DIRECT_URL}</code>"
         )
 
-# سرور وب برای ارائه ساب‌اسکریپشن Base64
 @app.route("/")
 def index():
     return "Caspian Bot is Online ⚡️"
@@ -262,8 +265,19 @@ def serve_sub():
         return f"Error: {e}", 500
 
 def run_flask():
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
 
 if __name__ == "__main__":
+    # ۱. استارت وب سرور
     threading.Thread(target=run_flask, daemon=True).start()
+    
+    # ۲. رفع قطعی تلگرام: حذف وبهوک‌های قبلی
+    try:
+        bot.remove_webhook()
+        time.sleep(1)
+    except Exception as e:
+        logging.warning(f"Could not remove webhook: {e}")
+        
+    logging.info("Starting Caspian Bot Polling...")
     bot.infinity_polling(skip_pending=True)
