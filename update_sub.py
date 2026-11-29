@@ -12,6 +12,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZi
 VIP_CHANNEL_ID = "-1005629553208"
 SUB_FILE = "sub.txt"
 
+# منابع گلچین و درجه یک
 SOURCES = [
     "https://t.me/s/v2rayngvpn",
     "https://t.me/s/V2rayEnglish",
@@ -76,20 +77,19 @@ def brand_config(config_str, tag):
 def escape_for_html(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-def post_vip_message(v1, v2, n1, n2, t1, t2):
+def post_vip_message(v1, v2, v3, n1, n2, n3):
     message_text = (
         "👑 <b>کانفیگ اختصاصی اعضای VIP کاسپین</b> 👑\n\n"
         "♨️ <b>کانفیگ‌های پرسرعت و تست‌شده اختصاصی:</b>\n"
         "💡 <i>کافیست روی هر کادر ضربه بزنید تا کانفیگ فوراً کپی شود.</i>\n\n"
         "🔹 <b>کانفیگ‌های مخصوص V2Ray:</b>\n\n"
-        f"▫️ سرور ۱ (پینگ فوق‌العاده):\n<code>{escape_for_html(v1)}</code>\n\n"
-        f"▫️ سرور ۲ (پایدار و بدون قطعی):\n<code>{escape_for_html(v2)}</code>\n\n"
+        f"▫️ سرور ۱:\n<code>{escape_for_html(v1)}</code>\n\n"
+        f"▫️ سرور ۲:\n<code>{escape_for_html(v2)}</code>\n\n"
+        f"▫️ سرور ۳:\n<code>{escape_for_html(v3)}</code>\n\n"
         "🔹 <b>کانفیگ‌های مخصوص NPV Tunnel:</b>\n\n"
-        f"▫️ سرور ۱ (اتصال سریع):\n<code>{escape_for_html(n1)}</code>\n\n"
-        f"▫️ سرور ۲ (همراه اول و ایرانسل):\n<code>{escape_for_html(n2)}</code>\n\n"
-        "🔹 <b>کانفیگ‌های سوپر توربو (دوکاره):</b>\n\n"
-        f"▫️ سرور توربو ۱ ⚡️:\n<code>{escape_for_html(t1)}</code>\n\n"
-        f"▫️ سرور توربو ۲ ⚡️:\n<code>{escape_for_html(t2)}</code>\n\n"
+        f"▫️ سرور ۱:\n<code>{escape_for_html(n1)}</code>\n\n"
+        f"▫️ سرور ۲:\n<code>{escape_for_html(n2)}</code>\n\n"
+        f"▫️ سرور ۳:\n<code>{escape_for_html(n3)}</code>\n\n"
         "📶 <b>مناسب برای:</b> همراه اول، ایرانسل، رایتل و مخابرات 📊\n"
         "🆔 @proxy_caspian"
     )
@@ -109,7 +109,7 @@ def post_vip_message(v1, v2, n1, n2, t1, t2):
             headers={"Content-Type": "application/x-www-form-urlencoded"}
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
-            print("VIP message posted successfully!")
+            print("VIP message with 3 V2Ray & 3 NPV posted successfully!")
     except Exception as e:
         print(f"Failed to post VIP message: {e}")
 
@@ -138,24 +138,25 @@ def main():
     v2ray_list = [c for c in valid_configs if c.startswith("vless://") or c.startswith("vmess://")]
     npv_list = [c for c in valid_configs if c.startswith("trojan://") or c.startswith("vless://")]
 
+    # انتخاب دقیق ۳ کانفیگ V2Ray
     c_v1 = brand_config(v2ray_list[0], "V2Ray-1") if len(v2ray_list) > 0 else brand_config(valid_configs[0], "V2Ray-1")
     c_v2 = brand_config(v2ray_list[1], "V2Ray-2") if len(v2ray_list) > 1 else brand_config(valid_configs[1 % len(valid_configs)], "V2Ray-2")
+    c_v3 = brand_config(v2ray_list[2], "V2Ray-3") if len(v2ray_list) > 2 else brand_config(valid_configs[2 % len(valid_configs)], "V2Ray-3")
 
+    # انتخاب دقیق ۳ کانفیگ NPV Tunnel
     c_n1 = brand_config(npv_list[0], "NPV-1") if len(npv_list) > 0 else brand_config(valid_configs[0], "NPV-1")
     c_n2 = brand_config(npv_list[1], "NPV-2") if len(npv_list) > 1 else brand_config(valid_configs[1 % len(valid_configs)], "NPV-2")
+    c_n3 = brand_config(npv_list[2], "NPV-3") if len(npv_list) > 2 else brand_config(valid_configs[2 % len(valid_configs)], "NPV-3")
 
-    c_t1 = brand_config(valid_configs[0], "Turbo-1")
-    c_t2 = brand_config(valid_configs[1 % len(valid_configs)], "Turbo-2")
+    # ارسال پست به کانال VIP
+    post_vip_message(c_v1, c_v2, c_v3, c_n1, c_n2, c_n3)
 
-    # انتشار پست کامل در کانال VIP
-    post_vip_message(c_v1, c_v2, c_n1, c_n2, c_t1, c_t2)
-
-    # ساخت ساب‌اسکریپشن ۷ تایی برای اتصال خودکار
-    sub_7 = [c_v1, c_v2, c_n1, c_n2, c_t1, c_t2]
-    if len(valid_configs) > 2:
-        sub_7.append(brand_config(valid_configs[2], "Backup"))
+    # ساخت ساب‌اسکریپشن ۷ تایی
+    sub_7 = [c_v1, c_v2, c_v3, c_n1, c_n2, c_n3]
+    if len(valid_configs) > 3:
+        sub_7.append(brand_config(valid_configs[3], "Backup"))
     else:
-        sub_7.append(c_t1)
+        sub_7.append(c_v1)
 
     with open(SUB_FILE, "w", encoding="utf-8") as f:
         f.write("\n".join(sub_7) + "\n")
