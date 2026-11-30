@@ -1,129 +1,167 @@
-import base64
 import html
-import os
+import json
 import re
 import urllib.parse
 import urllib.request
 
 BOT_TOKEN = "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZiLzCBC2Y"
-VIP_CHANNEL_ID = "-1005629553208"
-
-# مخازنی که مستقیماً داخل ایران (با دیتاسنترهای همراه اول و ایرانسل) تست و فیلتر می‌شوند
-IRAN_TESTED_SOURCES = [
-    "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/irancell",
-    "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/xray/mci",
-    "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/channels/protocols/vless",
-    "https://raw.githubusercontent.com/soroushmirzaei/telegram-configs-collector/main/channels/protocols/vmess",
-    "https://raw.githubusercontent.com/yebekhe/TVC/main/subscriptions/protocols/reality/sub",
-    "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
-]
-
-# کانفیگ‌های بک‌آپ تضمینی
-BACKUP_CONFIGS = [
-    "vmess://eyJhZGQiOiIxMDQuMTcuMjEwLjciLCJhaWQiOiIwIiwiYWxwbiI6IiIsImZwIjoiY2hyb21lIiwiaG9zdCI6ImNhc3BpYW4udjJyYXkuc2l0ZSIsImlkIjoiZjVkYmY1ZDgtYWYxYi00NWI4LWJjNTgtYzYzYWMzYTFhYzg0IiwibmV0Ijoid3MiLCJwYXRoIjoiL3ZwbiIsInBvcnQiOiI0NDMiLCJwcyI6IkNhc3BpYW4tVjEtSVJOIiwic2N5IjoiYXV0byIsInNuaSI6ImNhc3BpYW4udjJyYXkuc2l0ZSIsInRscyI6InRscyIsInR5cGUiOiJub25lIn0=",
-    "vless://96c8fc69-8280-4660-bb34-8c0847f917df@172.67.74.156:443?path=%2Fapi%2Fv3&security=tls&encryption=none&host=ir.speedtestcustom.com&type=ws&sni=ir.speedtestcustom.com#Caspian-V2-IRN",
-    "vless://55a40a2f-f421-4f8a-9860-9dc47cf94801@172.67.75.122:443?security=reality&encryption=none&pbk=EBPJgXjTq7aQ0eG7sWnL8R3p4kK2tQzV1bM8eX5yBno&headerType=none&fp=chrome&spx=%2F&type=tcp&sni=speedtest.net&sid=6ba85501#Caspian-V3-IRN",
-    "vless://a2c5e321-4f88-4235-9611-cf0b9d970341@104.26.13.31:443?security=reality&encryption=none&pbk=q7yL9hP3rZ8vK2xM1nB4tC6wV8jX0eR2tY4uI6oP8aA&headerType=none&fp=chrome&spx=%2F&type=tcp&sni=www.samsung.com&sid=fe80#Caspian-V4-IRN",
-    "vless://d9c39433-289b-426b-bbd8-4f514be3c162@104.21.57.172:443?security=reality&encryption=none&pbk=EBPJgXjTq7aQ0eG7sWnL8R3p4kK2tQzV1bM8eX5yBno&headerType=none&fp=chrome&spx=%2F&type=tcp&sni=speedtest.net&sid=6ba85501#Caspian-V5-IRN",
-    "vless://430e38a3-2ee8-444a-a4ea-c0bb50d6a2f4@172.67.182.213:443?security=reality&encryption=none&pbk=q7yL9hP3rZ8vK2xM1nB4tC6wV8jX0eR2tY4uI6oP8aA&headerType=none&fp=chrome&spx=%2F&type=tcp&sni=www.zula.ir&sid=fe80#Caspian-V6-IRN",
-]
-
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+CHANNEL_ID = "@proxy_caspian"
+SOURCE_CHANNEL = "iRoProxy"
 
 
-def decode_base64_safe(data_str: str) -> str:
+def clean_proxy_url(raw_url):
+    """تمیز کردن انواع لینک‌های پروکسی (MTProto و Socks5)"""
     try:
-        padding = 4 - (len(data_str) % 4)
-        if padding != 4:
-            data_str += "=" * padding
-        return base64.b64decode(data_str).decode("utf-8", errors="ignore")
-    except Exception:
-        return data_str
+        raw_url = html.unescape(raw_url).strip()
+        parsed = urllib.parse.urlparse(raw_url)
+        # تبدیل پارامترها به حروف کوچک تا هیچ پارامتری از دست نره
+        qs = {
+            k.lower(): v
+            for k, v in urllib.parse.parse_qs(parsed.query).items()
+        }
 
+        server = qs.get("server", [""])[0].strip()
+        port = qs.get("port", [""])[0].strip()
+        secret = qs.get("secret", [""])[0].strip()
 
-def fetch_source(url: str) -> str:
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            content = resp.read().decode("utf-8", errors="ignore")
-            if not ("vless://" in content or "vmess://" in content):
-                content = decode_base64_safe(content.strip())
-            return content
+        if server and port and secret:
+            return f"https://t.me/proxy?server={server}&port={port}&secret={secret}"
+
+        # در صورتی که پروکسی socks5 باشه
+        user = qs.get("user", [""])[0].strip()
+        password = qs.get("pass", [""])[0].strip()
+        if server and port:
+            if user:
+                return f"https://t.me/socks?server={server}&port={port}&user={user}&pass={password}"
+            return f"https://t.me/socks?server={server}&port={port}"
     except Exception as e:
-        print(f"[-] ناتوان در خواندن {url}: {e}")
-        return ""
+        pass
+    return None
 
 
-def rename_config(config_str: str, index: int, label: str) -> str:
-    if config_str.startswith("vmess://"):
-        return config_str
-    raw = config_str.split("#")[0].strip()
-    tag = urllib.parse.quote(f"Caspian-{label}-{index} ⚡ @proxy_caspian")
-    return f"{raw}#{tag}"
+def fetch_iroproxy_proxies():
+    """استخراج تمام پروکسی‌های کانال iRoProxy با الگوهای مختلف"""
+    url = f"https://t.me/s/{SOURCE_CHANNEL}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            content = response.read().decode("utf-8")
+
+        # پوشش تمام انواع لینک‌های پروکسی (t.me, telegram.me, tg://)
+        raw_links = re.findall(
+            r'(?:https?://(?:t\.me|telegram\.me)/(?:proxy|socks)\?[^\s"\'<>]+|tg://(?:proxy|socks)\?[^\s"\'<>]+)',
+            content,
+            re.IGNORECASE,
+        )
+
+        print(f"DEBUG: Found {len(raw_links)} raw link candidates.")
+
+        collected = []
+        seen = set()
+
+        for link in reversed(raw_links):
+            cleaned = clean_proxy_url(link)
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                collected.append(cleaned)
+                if len(collected) == 17:
+                    break
+
+        return list(reversed(collected))
+
+    except Exception as e:
+        print(f"Error fetching from @{SOURCE_CHANNEL}: {e}")
+        return []
 
 
-def send_to_vip(caption: str):
-    api_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+def create_keyboard(proxies):
+    keyboard = []
+
+    # ردیف ۱: ۲ دکمه اول
+    row1 = []
+    if len(proxies) >= 1:
+        row1.append({"text": "Connect 1", "url": proxies[0]})
+    if len(proxies) >= 2:
+        row1.append({"text": "Connect 2", "url": proxies[1]})
+    if row1:
+        keyboard.append(row1)
+
+    # ردیف‌های بعدی: ۳ تایی
+    remaining = proxies[2:]
+    for i in range(0, len(remaining), 3):
+        chunk = remaining[i : i + 3]
+        row = []
+        for idx, proxy_url in enumerate(chunk):
+            btn_num = 3 + i + idx
+            row.append({"text": f"Connect {btn_num}", "url": proxy_url})
+        keyboard.append(row)
+
+    # دکمه عضویت کاسپین در پایین
+    keyboard.append(
+        [
+            {
+                "text": "⚡️ عضویت در کانال کاسپین ⚡️",
+                "url": "https://t.me/proxy_caspian",
+            }
+        ]
+    )
+
+    return {"inline_keyboard": keyboard}
+
+
+def send_to_channel(proxies):
+    text = (
+        "⚡️ <b>پروکسی‌های پرسرعت و ضد فیلتر کاسپین</b>\n\n"
+        "▫️ پینگ پایین و اتصال فوری\n"
+        "▫️ مناسب همراه اول، ایرانسل، رایتل و وای فای\n"
+        "▫️ بدون افت سرعت در دانلود و تماشای ویدیو\n\n"
+        "💡 برای اتصال روی دکمه‌های زیر کلیک کنید:\n\n"
+        "🆔 @proxy_caspian"
+    )
+
+    reply_markup = create_keyboard(proxies)
+
     payload = {
-        "chat_id": VIP_CHANNEL_ID,
-        "text": caption,
+        "chat_id": CHANNEL_ID,
+        "text": text,
         "parse_mode": "HTML",
+        "reply_markup": reply_markup,
         "disable_web_page_preview": True,
     }
-    data = urllib.parse.urlencode(payload).encode("utf-8")
-    req = urllib.request.Request(api_url, data=data, method="POST")
+
+    send_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        send_url, data=data, headers={"Content-Type": "application/json"}
+    )
+
     try:
-        urllib.request.urlopen(req, timeout=15)
-        print("[+] پست با موفقیت به کانال VIP ارسال شد.")
+        with urllib.request.urlopen(req, timeout=15) as res:
+            resp_data = json.loads(res.read().decode("utf-8"))
+            if resp_data.get("ok"):
+                print("SUCCESS: Post successfully sent to Caspian Channel!")
+            else:
+                print(f"TELEGRAM API ERROR: {resp_data}")
     except Exception as e:
-        print(f"[-] خطا در ارسال: {e}")
+        print(f"FAILED TO SEND: {e}")
 
 
 def main():
-    print("[*] دریافت کانفیگ‌های تست شده داخل ایران...")
-    configs_list = []
-    for s in IRAN_TESTED_SOURCES:
-        res = fetch_source(s)
-        if res:
-            found = re.findall(r"(?:vless|vmess|trojan)://[^\s<>\"\'\n\r]+", res)
-            configs_list.extend(found)
+    print(f"Fetching proxies exclusively from @{SOURCE_CHANNEL}...")
+    proxies = fetch_iroproxy_proxies()
 
-    # حذف تکراری‌ها
-    unique = list(dict.fromkeys(configs_list))
-    print(f"[*] کل کانفیگ‌های زنده: {len(unique)}")
+    if not proxies:
+        print("RESULT: No fresh proxies found right now.")
+        return
 
-    # ترکیب کانفیگ‌های جدید با بک‌آپ‌های مطمئن
-    final_pool = unique if len(unique) >= 6 else BACKUP_CONFIGS
-
-    c1 = rename_config(final_pool[0], 1, "V2Ray")
-    c2 = rename_config(final_pool[1], 2, "V2Ray")
-    c3 = rename_config(final_pool[2], 1, "NPV")
-    c4 = rename_config(final_pool[3], 2, "NPV")
-    c5 = rename_config(final_pool[4], 1, "Turbo")
-    c6 = rename_config(final_pool[5], 2, "Turbo")
-
-    caption = (
-        "👑 <b>کانفیگ اختصاصی اعضای VIP کاسپین</b> 👑\n\n"
-        "♨️ <b>کانفیگ‌های پرسرعت و تست‌شده اختصاصی:</b>\n\n"
-        '🔹 <a href="https://t.me/proxy_caspian"><b>کانفیگ‌های مخصوص V2Ray:</b></a>\n'
-        f"1️⃣ <code>{html.escape(c1)}</code>\n\n"
-        f"2️⃣ <code>{html.escape(c2)}</code>\n\n"
-        '🔹 <a href="https://t.me/proxy_caspian"><b>کانفیگ‌های مخصوص NPV Tunnel:</b></a>\n'
-        f"1️⃣ <code>{html.escape(c3)}</code>\n\n"
-        f"2️⃣ <code>{html.escape(c4)}</code>\n\n"
-        '🔹 <a href="https://t.me/proxy_caspian"><b>کانفیگ‌های دوکاره (توربو):</b></a>\n'
-        f"1️⃣ <code>{html.escape(c5)}</code>\n\n"
-        f"2️⃣ <code>{html.escape(c6)}</code>\n\n"
-        "📶 <b>مناسب برای:</b> همراه اول، ایرانسل، رایتل و مخابرات 📊\n"
-        "💡 <b>راهنما:</b> فقط کافیه روی هر کانفیگ یکبار ضربه بزنید تا خودکار کپی شود."
-    )
-
-    send_to_vip(caption)
-
-    # نوشتن sub.txt
-    sub_content = [rename_config(c, i, "VIP") for i, c in enumerate(final_pool[:40], 1)]
-    with open("sub.txt", "w", encoding="utf-8") as f:
-        f.write("\n".join(sub_content))
+    print(f"RESULT: Extracted {len(proxies)} valid proxies. Posting now...")
+    send_to_channel(proxies)
 
 
 if __name__ == "__main__":
