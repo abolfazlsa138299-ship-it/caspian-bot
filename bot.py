@@ -1,46 +1,70 @@
 import html
 import json
 import re
-import urllib.parse
 import urllib.request
 
+# ==========================================
+# تنظیمات اختصاصی کانال و ربات کاسپین
+# ==========================================
 BOT_TOKEN = "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZiLzCBC2Y"
 CHANNEL_ID = "@proxy_caspian"
 SOURCE_CHANNEL = "iRoProxy"
 
 
-def clean_proxy_url(raw_url):
-    """تمیز کردن انواع لینک‌های پروکسی (MTProto و Socks5)"""
-    try:
-        raw_url = html.unescape(raw_url).strip()
-        parsed = urllib.parse.urlparse(raw_url)
-        # تبدیل پارامترها به حروف کوچک تا هیچ پارامتری از دست نره
-        qs = {
-            k.lower(): v
-            for k, v in urllib.parse.parse_qs(parsed.query).items()
-        }
+def extract_proxies(text_content):
+    """استخراج مستقیم و ضدگلوله پروکسی‌ها بدون تأثیرپذیری از باگ‌های وب"""
+    # رمزگشایی کدهای HTML و کاراکترهای &amp;
+    text = html.unescape(text_content)
+    text = html.unescape(text).replace("&amp;", "&")
 
-        server = qs.get("server", [""])[0].strip()
-        port = qs.get("port", [""])[0].strip()
-        secret = qs.get("secret", [""])[0].strip()
+    # پیدا کردن تمامی لینک‌های پروکسی
+    pattern = r'(?:https?://(?:t\.me|telegram\.me)/(?:proxy|socks)\?[^\s"\'<>]+|tg://(?:proxy|socks)\?[^\s"\'<>]+)'
+    raw_links = re.findall(pattern, text, re.IGNORECASE)
 
-        if server and port and secret:
-            return f"https://t.me/proxy?server={server}&port={port}&secret={secret}"
+    collected = []
+    seen = set()
 
-        # در صورتی که پروکسی socks5 باشه
-        user = qs.get("user", [""])[0].strip()
-        password = qs.get("pass", [""])[0].strip()
-        if server and port:
+    for link in raw_links:
+        # استخراج دقیق مشخصات سرور، پورت و سکرت
+        server_m = re.search(r"[?&]server=([^&\"\'\s#]+)", link, re.I)
+        port_m = re.search(r"[?&]port=([^&\"\'\s#]+)", link, re.I)
+        secret_m = re.search(r"[?&]secret=([^&\"\'\s#]+)", link, re.I)
+
+        if server_m and port_m and secret_m:
+            server = server_m.group(1).strip()
+            port = port_m.group(1).strip()
+            secret = secret_m.group(1).strip()
+
+            clean_url = (
+                f"https://t.me/proxy?server={server}&port={port}&secret={secret}"
+            )
+            if clean_url not in seen:
+                seen.add(clean_url)
+                collected.append(clean_url)
+
+        elif server_m and port_m:
+            # پروکسی‌های Socks5
+            server = server_m.group(1).strip()
+            port = port_m.group(1).strip()
+            user_m = re.search(r"[?&]user=([^&\"\'\s#]+)", link, re.I)
+            pass_m = re.search(r"[?&]pass=([^&\"\'\s#]+)", link, re.I)
+            user = user_m.group(1).strip() if user_m else ""
+            pwd = pass_m.group(1).strip() if pass_m else ""
+
             if user:
-                return f"https://t.me/socks?server={server}&port={port}&user={user}&pass={password}"
-            return f"https://t.me/socks?server={server}&port={port}"
-    except Exception as e:
-        pass
-    return None
+                clean_url = f"https://t.me/socks?server={server}&port={port}&user={user}&pass={pwd}"
+            else:
+                clean_url = f"https://t.me/socks?server={server}&port={port}"
+
+            if clean_url not in seen:
+                seen.add(clean_url)
+                collected.append(clean_url)
+
+    return collected
 
 
-def fetch_iroproxy_proxies():
-    """استخراج تمام پروکسی‌های کانال iRoProxy با الگوهای مختلف"""
+def fetch_latest_post_proxies():
+    """دریافت پروکسی‌های آخرین پست منتشر شده کانال iRoProxy"""
     url = f"https://t.me/s/{SOURCE_CHANNEL}"
     req = urllib.request.Request(
         url,
@@ -53,27 +77,24 @@ def fetch_iroproxy_proxies():
         with urllib.request.urlopen(req, timeout=15) as response:
             content = response.read().decode("utf-8")
 
-        # پوشش تمام انواع لینک‌های پروکسی (t.me, telegram.me, tg://)
-        raw_links = re.findall(
-            r'(?:https?://(?:t\.me|telegram\.me)/(?:proxy|socks)\?[^\s"\'<>]+|tg://(?:proxy|socks)\?[^\s"\'<>]+)',
-            content,
-            re.IGNORECASE,
-        )
+        # تفکیک پست‌ها برای استخراج دقیق از جدیدترین پست
+        messages = content.split("tgme_widget_message_wrap")
 
-        print(f"DEBUG: Found {len(raw_links)} raw link candidates.")
+        # جستجو از آخرین پست به سمت قبل
+        for msg in reversed(messages):
+            proxies = extract_proxies(msg)
+            if proxies:
+                print(
+                    f"SUCCESS: Extracted {len(proxies)} proxies from the latest post!"
+                )
+                return proxies[:17]  # حداکثر ۱۷ پروکسی
 
-        collected = []
-        seen = set()
+        # در صورتی که ساختار پیام‌ها یکسره بود
+        all_proxies = extract_proxies(content)
+        if all_proxies:
+            return all_proxies[-17:]
 
-        for link in reversed(raw_links):
-            cleaned = clean_proxy_url(link)
-            if cleaned and cleaned not in seen:
-                seen.add(cleaned)
-                collected.append(cleaned)
-                if len(collected) == 17:
-                    break
-
-        return list(reversed(collected))
+        return []
 
     except Exception as e:
         print(f"Error fetching from @{SOURCE_CHANNEL}: {e}")
@@ -81,6 +102,7 @@ def fetch_iroproxy_proxies():
 
 
 def create_keyboard(proxies):
+    """چیدمان دکمه‌ها: ۲ دکمه بالا، ردیف‌های ۳ تایی، و دکمه عضویت کاسپین"""
     keyboard = []
 
     # ردیف ۱: ۲ دکمه اول
@@ -92,7 +114,7 @@ def create_keyboard(proxies):
     if row1:
         keyboard.append(row1)
 
-    # ردیف‌های بعدی: ۳ تایی
+    # ردیف‌های بعد: ۳ تایی
     remaining = proxies[2:]
     for i in range(0, len(remaining), 3):
         chunk = remaining[i : i + 3]
@@ -102,7 +124,7 @@ def create_keyboard(proxies):
             row.append({"text": f"Connect {btn_num}", "url": proxy_url})
         keyboard.append(row)
 
-    # دکمه عضویت کاسپین در پایین
+    # دکمه عریض پایین برای عضویت
     keyboard.append(
         [
             {
@@ -116,6 +138,7 @@ def create_keyboard(proxies):
 
 
 def send_to_channel(proxies):
+    """ارسال مستقیم به کانال کاسپین"""
     text = (
         "⚡️ <b>پروکسی‌های پرسرعت و ضد فیلتر کاسپین</b>\n\n"
         "▫️ پینگ پایین و اتصال فوری\n"
@@ -143,24 +166,26 @@ def send_to_channel(proxies):
 
     try:
         with urllib.request.urlopen(req, timeout=15) as res:
-            resp_data = json.loads(res.read().decode("utf-8"))
-            if resp_data.get("ok"):
-                print("SUCCESS: Post successfully sent to Caspian Channel!")
+            res_json = json.loads(res.read().decode("utf-8"))
+            if res_json.get("ok"):
+                print("SUCCESS: Post published to Caspian Channel!")
             else:
-                print(f"TELEGRAM API ERROR: {resp_data}")
+                print(f"Telegram API Error: {res_json}")
     except Exception as e:
-        print(f"FAILED TO SEND: {e}")
+        print(f"Failed to send to Telegram: {e}")
 
 
 def main():
-    print(f"Fetching proxies exclusively from @{SOURCE_CHANNEL}...")
-    proxies = fetch_iroproxy_proxies()
+    print(f"Checking for latest proxies from @{SOURCE_CHANNEL}...")
+    proxies = fetch_latest_post_proxies()
 
     if not proxies:
-        print("RESULT: No fresh proxies found right now.")
+        print("RESULT: No valid proxies found.")
         return
 
-    print(f"RESULT: Extracted {len(proxies)} valid proxies. Posting now...")
+    print(
+        f"RESULT: Found {len(proxies)} clean proxies. Sending to Caspian Channel..."
+    )
     send_to_channel(proxies)
 
 
