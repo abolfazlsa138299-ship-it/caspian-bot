@@ -4,24 +4,29 @@ import os
 import threading
 import telebot
 from flask import Flask, Response
-from telebot import types
+from telebot import apihelper, types
+
+# تنظیم پروکسی داخلی سرور برای رفع ارور ۵۰۳
+try:
+    apihelper.proxy = {"https": "http://proxy.server:3128"}
+except Exception:
+    pass
 
 # ==========================================
-# تنظیمات اصلی ربات و کانال کاسپین
+# تنظیمات اختصاصی کاسپین
 # ==========================================
 BOT_TOKEN = "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZiLzCBC2Y"
 ADMIN_ID = 9224931872
 CHANNEL_USERNAME = "@proxy_caspian"
 SUPPORT_USERNAME = "@poshtiban_proxy_caspian"
 VIP_INVITE_LINK = "https://t.me/+kRHTDOtFljQ1NzBk"
-SUB_DIRECT_URL = "https://caspian-bot-c0b6.onrender.com/sub"
+SUB_DIRECT_URL = "https://caspianproxy.pythonanywhere.com/sub"
 AUDIO_FILE_URL = (
     "https://sedatoseda.com/wp-content/uploads/one-two-three-four-3.mp3"
 )
 
 DB_FILE = "database.json"
 
-# متن رسمی تیزر تبلیغاتی
 PROMO_CAPTION = (
     "دیگه وقتشه با قطعی فیلترشکن و خرید اشتراک‌های گرون خداحافظی کنی! ⚜️\n\n"
     "🌐 مجموعه «پروکسی کاسپین» پروکسی‌های پرسرعت و اختصاصی رو به‌صورت کاملاً رایگان و بدون یک ریال هزینه در اختیارت قرار می‌ده!\n\n"
@@ -40,7 +45,6 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 app = Flask(__name__)
 
 
-# ---------------- پایگاه داده ----------------
 def load_db():
     if os.path.exists(DB_FILE):
         try:
@@ -75,9 +79,8 @@ def get_user(db, user_id):
     return db["users"][str_id]
 
 
-# ---------------- کیبوردها ----------------
+# کیبورد مدیریت
 def get_admin_keyboard():
-    """کیبورد اختصاصی مدیریت با دکمه تیزر تبلیغاتی"""
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
     markup.row("🏆 آمار و مدیریت ربات", "🧪 تست ساب‌اسکریپشن (مدیریت)")
     markup.row("📢 دریافت تیزر تبلیغاتی")
@@ -85,8 +88,8 @@ def get_admin_keyboard():
     return markup
 
 
+# کیبورد کاربری دقیقاً طبق خواسته شما
 def get_user_keyboard(is_admin=False):
-    """کیبورد کاربران عادی"""
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
     markup.row("🔗 دریافت لینک دعوت اختصاصی")
     markup.row("🎁 صندوق دریافت جوایز")
@@ -98,7 +101,6 @@ def get_user_keyboard(is_admin=False):
 
 
 def get_promo_inline_keyboard():
-    """دکمه شیشه‌ای عریض و کشیده مخصوص تیزر تبلیغاتی"""
     markup = types.InlineKeyboardMarkup()
     markup.add(
         types.InlineKeyboardButton(
@@ -109,7 +111,6 @@ def get_promo_inline_keyboard():
     return markup
 
 
-# ---------------- استارت و عضویت ----------------
 @bot.message_handler(commands=["start"])
 def handle_start(message):
     user_id = message.from_user.id
@@ -136,7 +137,7 @@ def handle_start(message):
     if user_id == ADMIN_ID:
         text = (
             "👑 <b>درود مدیر گرامی؛ به پنل مدیریت پروکسی کاسپین خوش آمدید.</b>\n\n"
-            "از کلیدهای زیر برای کنترل ربات و دریافت تیزر تبلیغاتی استفاده کنید:"
+            "از کلیدهای زیر برای کنترل ربات استفاده نمایید:"
         )
         bot.send_message(
             user_id, text, reply_markup=get_admin_keyboard(), parse_mode="HTML"
@@ -154,7 +155,6 @@ def handle_start(message):
         )
 
 
-# ---------------- بخش مدیریت و تیزر تبلیغاتی ----------------
 @bot.message_handler(func=lambda msg: msg.text == "📢 دریافت تیزر تبلیغاتی")
 def handle_admin_promo(message):
     if message.from_user.id != ADMIN_ID:
@@ -174,7 +174,7 @@ def handle_admin_promo(message):
         bot.send_message(
             message.chat.id,
             "📸 <b>پوستر در حافظه ربات تنظیم نشده است!</b>\n\n"
-            "مدیر گرامی، لطفاً همین الان عکس پوستر را داخل چت بفرستید (Send Photo) تا برای همیشه در ربات ذخیره شود.",
+            "مدیر گرامی، لطفاً عکس پوستر را همینجا بفرستید تا برای همیشه ذخیره شود.",
             parse_mode="HTML",
         )
 
@@ -183,18 +183,11 @@ def handle_admin_promo(message):
     content_types=["photo"], func=lambda msg: msg.from_user.id == ADMIN_ID
 )
 def handle_admin_banner_save(message):
-    """ذخیره خودکار عکس ارسالی ادمین به عنوان پوستر تبلیغاتی دائمی"""
     file_id = message.photo[-1].file_id
     db = load_db()
     db["banner_file_id"] = file_id
     save_db(db)
-
-    bot.send_message(
-        message.chat.id,
-        "✅ <b>پوستر تبلیغاتی با بالاترین کیفیت ثبت شد!</b>\n\n"
-        "پیش‌نمایش تیزر کامل شما:",
-        parse_mode="HTML",
-    )
+    bot.send_message(message.chat.id, "✅ <b>پوستر تبلیغاتی ذخیره شد!</b>")
     bot.send_photo(
         message.chat.id,
         file_id,
@@ -244,7 +237,7 @@ def handle_switch_to_user(message):
     if message.from_user.id == ADMIN_ID:
         bot.send_message(
             message.chat.id,
-            "منوی کاربران عادی فعال شد:",
+            "منوی کاربری فعال شد:",
             reply_markup=get_user_keyboard(is_admin=True),
         )
 
@@ -259,7 +252,6 @@ def handle_switch_to_admin(message):
         )
 
 
-# ---------------- بخش کاربران عادی ----------------
 @bot.message_handler(
     func=lambda msg: msg.text == "🔗 دریافت لینک دعوت اختصاصی"
 )
@@ -270,7 +262,6 @@ def handle_get_link(message):
 
     share_text = (
         "🔥 اینترنت نامحدود و رایگان با پروکسی کاسپین!\n\n"
-        "کانفیگ‌های اختصاصی و پرسرعت برای همراه اول، ایرانسل و مخابرات ⚡️\n\n"
         "روی لینک زیر بزن و کانفیگ اختصاصی‌ت رو دریافت کن:\n"
         f"{ref_link}"
     )
@@ -286,7 +277,7 @@ def handle_get_link(message):
     msg = (
         "🔗 <b>لینک اختصاصی دعوت شما آماده است:</b>\n\n"
         f"<code>{ref_link}</code>\n\n"
-        "💡 <i>لینک بالا را برای دوستانتان بفرستید تا با ثبت هر دعوت، به جوایز نزدیک‌تر شوید.</i>"
+        "💡 <i>این لینک را برای دوستانتان بفرستید تا با ثبت هر دعوت، به جوایز نزدیک‌تر شوید.</i>"
     )
     bot.send_message(
         message.chat.id,
@@ -304,18 +295,13 @@ def handle_rewards(message):
     invites = u["invites"]
 
     text = f"🎁 <b>صندوق جوایز اختصاصی شما:</b>\n\nتعداد دعوت‌های موفق: <b>{invites}</b> نفر\n\n"
-
     if invites >= 5:
         text += f"✅ <b>کانال VIP باز شد:</b>\n👉 {VIP_INVITE_LINK}\n\n"
     else:
         text += f"🔒 <b>کانال VIP:</b> نیاز به ۵ دعوت (هنوز {5 - invites} دعوت مانده)\n\n"
 
     if invites >= 10:
-        text += (
-            f"✅ <b>ساب‌اسکریپشن هوشمند روزانه فعال شد:</b>\n\n"
-            f"<code>{SUB_DIRECT_URL}</code>\n\n"
-            f"<i>این لینک را کپی کرده و در V2Ray یا NPV Tunnel وارد کنید.</i>"
-        )
+        text += f"✅ <b>ساب‌اسکریپشن هوشمند روزانه:</b>\n\n<code>{SUB_DIRECT_URL}</code>\n"
     else:
         text += f"🔒 <b>ساب‌اسکریپشن هوشمند:</b> نیاز به ۱۰ دعوت (هنوز {10 - invites} دعوت مانده)"
 
@@ -351,13 +337,13 @@ def handle_audio(message):
         bot.send_voice(
             message.chat.id,
             AUDIO_FILE_URL,
-            caption="🎙 <b>پیام صوتی قدردانی مجموعه کاسپین از همراهی شما ❤️</b>",
+            caption="🎙 <b>پیام صوتی قدردانی مجموعه کاسپین ❤️</b>",
         )
     except Exception:
         bot.send_audio(
             message.chat.id,
             AUDIO_FILE_URL,
-            caption="🎙 <b>پیام صوتی قدردانی مجموعه کاسپین از همراهی شما ❤️</b>",
+            caption="🎙 <b>پیام صوتی قدردانی مجموعه کاسپین ❤️</b>",
         )
 
 
@@ -374,7 +360,7 @@ def handle_main_channel(message):
     )
     bot.send_message(
         message.chat.id,
-        "برای دریافت جدیدترین پروکسی‌ها و اطلاعیه‌ها عضو کانال اصلی ما باشید:",
+        "برای دریافت جدیدترین پروکسی‌ها عضو کانال اصلی ما باشید:",
         reply_markup=markup,
     )
 
@@ -389,13 +375,10 @@ def handle_support(message):
         )
     )
     bot.send_message(
-        message.chat.id,
-        "برای پاسخگویی به سؤالات یا گزارش هرگونه مشکل با تیم پشتیبانی در ارتباط باشید:",
-        reply_markup=markup,
+        message.chat.id, "ارتباط با تیم پشتیبانی:", reply_markup=markup
     )
 
 
-# ---------------- سرور ساب‌اسکریپشن ----------------
 @app.route("/")
 def home():
     return "Caspian Bot & Sub Server is Running!"
