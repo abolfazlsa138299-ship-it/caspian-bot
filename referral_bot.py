@@ -4,13 +4,10 @@ import os
 import threading
 import telebot
 from flask import Flask, Response
-from telebot import apihelper, types
+from telebot import types
 
 # تنظیم پروکسی داخلی سرور برای رفع ارور ۵۰۳
-try:
-    apihelper.proxy = {"https": "http://proxy.server:3128"}
-except Exception:
-    pass
+
 
 # ==========================================
 # تنظیمات اختصاصی کاسپین
@@ -18,7 +15,9 @@ except Exception:
 BOT_TOKEN = "9268228114:AAFpg07l6AjXfu5TtdNirukEUZZiLzCBC2Y"
 ADMIN_ID = 9224931872
 CHANNEL_USERNAME = "@proxy_caspian"
-SUPPORT_USERNAME = "@poshtiban_proxy_caspian"
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN is not set")
 VIP_INVITE_LINK = "https://t.me/+kRHTDOtFljQ1NzBk"
 SUB_DIRECT_URL = "https://caspianproxy.pythonanywhere.com/sub"
 AUDIO_FILE_URL = (
